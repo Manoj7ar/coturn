@@ -489,6 +489,10 @@ bool ioa_addr_get_embedded_ipv4(const ioa_addr *addr, ioa_addr *embedded) {
       u[8] == 0 && u[9] == 0 && u[10] == 0xff && u[11] == 0xff) {
     /* IPv4-mapped: ::ffff:a.b.c.d (::ffff:0:0/96) */
     v4 = u + 12;
+  } else if (u[0] == 0 && u[1] == 0 && u[2] == 0 && u[3] == 0 && u[4] == 0 && u[5] == 0 && u[6] == 0 && u[7] == 0 &&
+             u[8] == 0xff && u[9] == 0xff && u[10] == 0 && u[11] == 0) {
+    /* IPv4-translated: ::ffff:0:a.b.c.d (::ffff:0:0:0/96), RFC 2765 */
+    v4 = u + 12;
   } else if (u[0] == 0x20 && u[1] == 0x02) {
     /* 6to4: 2002:AABB:CCDD::/16 -> embedded IPv4 is bytes 2..5 */
     v4 = u + 2;
@@ -520,10 +524,10 @@ bool ioa_addr_get_embedded_ipv4(const ioa_addr *addr, ioa_addr *embedded) {
 int ioa_addr_in_range(const ioa_addr_range *range, const ioa_addr *addr) {
 
   if (range && addr) {
-    /* Reduce every IPv4-in-IPv6 encoding (IPv4-mapped, IPv4-compatible, 6to4,
-     * NAT64) to its embedded IPv4 before comparing against an AF_INET range, so
-     * an attacker cannot dodge an IPv4 denied-peer-ip range by re-encoding the
-     * same target address. */
+    /* Reduce every IPv4-in-IPv6 encoding (IPv4-mapped, IPv4-translated,
+     * IPv4-compatible, 6to4, NAT64) to its embedded IPv4 before comparing
+     * against an AF_INET range, so an attacker cannot dodge an IPv4
+     * denied-peer-ip range by re-encoding the same target address. */
     ioa_addr embedded;
     if (addr->ss.sa_family == AF_INET6) {
       /* int, not sa_family_t: this path is now compiled on Windows too, where
@@ -580,8 +584,9 @@ int ioa_addr_is_multicast(ioa_addr *addr) {
 int ioa_addr_is_loopback(ioa_addr *addr) {
   if (addr) {
     /* Canonicalize any IPv4-in-IPv6 encoding to its embedded IPv4 first. This
-     * covers ::ffff:127.0.0.1 / ::127.0.0.1 / 64:ff9b::7f00:1 / 2002:7f00:1::1 encodings of the
-     * IPv4 loopback range. The native ::1 literal is left for the branch below. */
+     * covers ::ffff:127.0.0.1 / ::ffff:0:127.0.0.1 / ::127.0.0.1 / 64:ff9b::7f00:1 /
+     * 2002:7f00:1::1 encodings of the IPv4 loopback range. The native ::1 literal
+     * is left for the branch below. */
     ioa_addr embedded;
     if (ioa_addr_get_embedded_ipv4(addr, &embedded)) {
       addr = &embedded;
@@ -615,8 +620,9 @@ To avoid any trouble we match the whole 0.0.0.0/8 that defined in RFC6890 as loc
 int ioa_addr_is_zero(ioa_addr *addr) {
   if (addr) {
     /* Canonicalize any IPv4-in-IPv6 encoding to its embedded IPv4 first so the
-     * 0.0.0.0/8 test applies regardless of encoding (e.g. ::ffff:0.0.0.0). The
-     * bare :: (unspecified) literal is not reduced and is caught natively. */
+     * 0.0.0.0/8 test applies regardless of encoding (e.g. ::ffff:0.0.0.0 or
+     * ::ffff:0:0.0.0.0). The bare :: (unspecified) literal is not reduced and is
+     * caught natively. */
     ioa_addr embedded;
     if (ioa_addr_get_embedded_ipv4(addr, &embedded)) {
       addr = &embedded;
@@ -642,8 +648,9 @@ int ioa_addr_is_internal_deny_default(ioa_addr *addr) {
   if (!addr) {
     return 0;
   }
-  /* Canonicalize any IPv4-in-IPv6 encoding first so e.g. ::ffff:169.254.169.254
-   * or a NAT64/6to4 form of a link-local address is classified too. */
+  /* Canonicalize any IPv4-in-IPv6 encoding first so e.g. ::ffff:169.254.169.254,
+   * ::ffff:0:169.254.169.254, or a NAT64/6to4 form of a link-local address is
+   * classified too. */
   ioa_addr embedded;
   if (ioa_addr_get_embedded_ipv4(addr, &embedded)) {
     addr = &embedded;

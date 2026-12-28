@@ -114,7 +114,8 @@ void ioa_addr_range_cpy(ioa_addr_range *dest, const ioa_addr_range *src);
 
 /* If addr is an IPv6 address that embeds an IPv4 address in one of the
  * transition encodings an attacker can use to dodge an IPv4 ACL (IPv4-mapped
- * ::ffff:0:0/96, IPv4-compatible ::/96, 6to4 2002::/16, NAT64 64:ff9b::/96),
+ * ::ffff:0:0/96, IPv4-translated ::ffff:0:0:0/96, IPv4-compatible ::/96,
+ * 6to4 2002::/16, NAT64 64:ff9b::/96),
  * write the embedded IPv4 (with the original port) into *embedded and return
  * true. The :: and ::1 literals are deliberately NOT treated as embedded IPv4.
  * Returns false (leaving *embedded untouched) for any other address. */

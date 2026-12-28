@@ -115,10 +115,11 @@ static void make_v4_range(ioa_addr_range *r, const char *lo, const char *hi) {
  * 10.0.0.5 to the bare IPv4, and refuse non-embedding addresses. */
 static void test_embedded_ipv4_all_encodings(void) {
   const char *encodings[] = {
-      "::ffff:10.0.0.5", /* IPv4-mapped   */
-      "::10.0.0.5",      /* IPv4-compat   */
-      "2002:a00:5::",    /* 6to4          */
-      "64:ff9b::a00:5",  /* NAT64         */
+      "::ffff:10.0.0.5",   /* IPv4-mapped      */
+      "::ffff:0:10.0.0.5", /* IPv4-translated  */
+      "::10.0.0.5",        /* IPv4-compat      */
+      "2002:a00:5::",      /* 6to4             */
+      "64:ff9b::a00:5",    /* NAT64            */
   };
   ioa_addr expected = {0};
   make_addr("10.0.0.5", &expected);
@@ -147,10 +148,7 @@ static void test_in_range_matches_all_ipv4_in_ipv6_encodings(void) {
   make_v4_range(&denied, "10.0.0.0", "10.255.255.255");
 
   const char *encodings[] = {
-      "::ffff:10.0.0.5",
-      "::10.0.0.5",
-      "2002:a00:5::",
-      "64:ff9b::a00:5",
+      "::ffff:10.0.0.5", "::ffff:0:10.0.0.5", "::10.0.0.5", "2002:a00:5::", "64:ff9b::a00:5",
   };
   for (size_t i = 0; i < sizeof(encodings) / sizeof(encodings[0]); ++i) {
     ioa_addr peer = {0};
@@ -234,10 +232,7 @@ static void test_in_range_native_ipv6_wide_span(void) {
 /* Loopback must be detected through every IPv4-in-IPv6 encoding of 127.x. */
 static void test_is_loopback_all_ipv4_in_ipv6_encodings(void) {
   const char *encodings[] = {
-      "::ffff:127.0.0.1",
-      "::127.0.0.1",
-      "2002:7f00:1::",
-      "64:ff9b::7f00:1",
+      "::ffff:127.0.0.1", "::ffff:0:127.0.0.1", "::127.0.0.1", "2002:7f00:1::", "64:ff9b::7f00:1",
   };
   for (size_t i = 0; i < sizeof(encodings) / sizeof(encodings[0]); ++i) {
     ioa_addr addr = {0};
@@ -255,18 +250,27 @@ static void test_is_multicast_and_zero_through_nat64(void) {
   TEST_ASSERT_TRUE(ioa_addr_is_zero(&zero));
 }
 
+static void test_is_multicast_and_zero_through_translated(void) {
+  ioa_addr mc = {0}, zero = {0};
+  make_addr("::ffff:0:224.0.0.1", &mc);
+  TEST_ASSERT_TRUE(ioa_addr_is_multicast(&mc));
+  make_addr("::ffff:0:0.0.0.0", &zero);
+  TEST_ASSERT_TRUE(ioa_addr_is_zero(&zero));
+}
+
 /* ---- Secure-default internal-scope deny ---- */
 
 static void test_internal_deny_default_flags_internal_scopes(void) {
   const char *internal[] = {
-      "169.254.169.254",        /* IPv4 link-local / cloud metadata */
-      "169.254.1.1",            /* IPv4 link-local                  */
-      "::ffff:169.254.169.254", /* mapped metadata                  */
-      "64:ff9b::a9fe:a9fe",     /* NAT64 metadata 169.254.169.254   */
-      "fe80::1",                /* IPv6 link-local                  */
-      "fc00::1",                /* IPv6 ULA (fc00::/8)              */
-      "fd12:3456::99",          /* IPv6 ULA (fd00::/8)              */
-      "fec0::1",                /* IPv6 site-local (deprecated)     */
+      "169.254.169.254",          /* IPv4 link-local / cloud metadata */
+      "169.254.1.1",              /* IPv4 link-local                  */
+      "::ffff:169.254.169.254",   /* mapped metadata                  */
+      "::ffff:0:169.254.169.254", /* translated metadata              */
+      "64:ff9b::a9fe:a9fe",       /* NAT64 metadata 169.254.169.254   */
+      "fe80::1",                  /* IPv6 link-local                  */
+      "fc00::1",                  /* IPv6 ULA (fc00::/8)              */
+      "fd12:3456::99",            /* IPv6 ULA (fd00::/8)              */
+      "fec0::1",                  /* IPv6 site-local (deprecated)     */
   };
   for (size_t i = 0; i < sizeof(internal) / sizeof(internal[0]); ++i) {
     ioa_addr a = {0};
@@ -312,6 +316,7 @@ int main(void) {
   RUN_TEST(test_in_range_native_ipv6_wide_span);
   RUN_TEST(test_is_loopback_all_ipv4_in_ipv6_encodings);
   RUN_TEST(test_is_multicast_and_zero_through_nat64);
+  RUN_TEST(test_is_multicast_and_zero_through_translated);
   RUN_TEST(test_internal_deny_default_flags_internal_scopes);
   RUN_TEST(test_internal_deny_default_allows_other_scopes);
   return UNITY_END();
